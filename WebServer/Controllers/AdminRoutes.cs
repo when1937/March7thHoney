@@ -58,6 +58,9 @@ public static partial class AdminRoutes
         MapHotfixRoutes(api);
         MapLogRoutes(api);
         MapMaintenanceRoutes(api);
+        MapStudioRoutes(app);
+        MapWorkbenchRoutes(app);
+        MapGeneratorRoutes(app);
     }
 
     /// <summary>

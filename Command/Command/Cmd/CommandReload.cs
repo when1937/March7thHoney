@@ -1,4 +1,5 @@
 using March7thHoney.Data;
+using March7thHoney.Data.Custom;
 using March7thHoney.Internationalization;
 
 namespace March7thHoney.Command.Command.Cmd;
@@ -20,6 +21,14 @@ public class CommandReload : ICommand
         CustomConfigFiles.Reload(ReloadableCustomConfig.Activity);
         await arg.SendMsg(I18NManager.Translate("Game.Command.Reload.ConfigReloaded",
             I18NManager.Translate("Word.Activity")));
+    }
+
+    [CommandMethod("0 lightcone")]
+    public async ValueTask ReloadLightConeStack(CommandArg arg)
+    {
+        CustomConfigFiles.Reload(ReloadableCustomConfig.LightConeStack);
+        await arg.SendMsg(I18NManager.Translate("Game.Command.Reload.ConfigReloaded",
+            "Light Cone Stack"));
     }
 
     [CommandMethod("0 videokey")]

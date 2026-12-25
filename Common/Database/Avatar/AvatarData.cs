@@ -444,6 +444,38 @@ public partial class FormalAvatarInfo : BaseAvatarInfo
             if (internalEquip != null)
                 proto.EquipmentList.Add(internalEquip);
         }
+
+        AppendStackedEquipments(proto, avatarConf);
+    }
+
+    // Config/Custom/LightConeStack.json: same-path light cones ride along in EquipmentList so the client applies
+    // their stats and passive skills together with the equipped one.
+    private static void AppendStackedEquipments(BattleAvatar proto, AvatarConfigExcel avatarConf)
+    {
+        var stack = GameData.LightConeStackConfig;
+        if (!stack.Enabled || !stack.AppliesTo(avatarConf.AvatarID)) return;
+
+        var present = proto.EquipmentList.Select(equipment => (int)equipment.Id).ToHashSet();
+        var added = 0;
+        foreach (var equipId in stack.ResolveIds(avatarConf.AvatarBaseType.ToString()))
+        {
+            if (equipId <= 0 || present.Contains(equipId) || !GameData.EquipmentConfigData.ContainsKey(equipId)) continue;
+
+            proto.EquipmentList.Add(new BattleEquipment
+            {
+                Id = (uint)equipId,
+                Level = (uint)Math.Max(1, stack.Level),
+                Promotion = (uint)Math.Max(0, stack.Promotion),
+                Rank = (uint)Math.Max(1, stack.Rank)
+            });
+            present.Add(equipId);
+            added++;
+        }
+
+        if (added > 0)
+            Logger.GetByClassName().Info(
+                $"LightConeStack: avatar {avatarConf.AvatarID} ({avatarConf.AvatarBaseType}) +{added}, " +
+                $"equipment [{string.Join(',', proto.EquipmentList.Select(equipment => equipment.Id))}]");
     }
 
     private BattleEquipment CreateEquipmentFromItem(ItemData item, bool isUpgradable, AvatarConfigExcel avatarConf)

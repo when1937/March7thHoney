@@ -28,6 +28,9 @@ public static partial class AdminPageScripts
             HotfixModule(),
             LogsModule(),
             MaintenanceModule(),
+            WorkbenchModule(),
+            GeneratorsModule(),
+            StudioModule(),
             Boot());
     }
 
@@ -73,7 +76,10 @@ public static partial class AdminPageScripts
         { id: "overview", modules: ["overview", "risk"] },
         { id: "players", modules: ["accounts", "sessions", "mail", "announce"] },
         { id: "server", modules: ["commands", "handbook", "access", "settings", "hotfix"] },
-        { id: "ops", modules: ["logs", "maintenance"] }
+        { id: "ops", modules: ["logs", "maintenance"] },
+        { id: "battle", modules: ["workbench"] },
+        { id: "generators", modules: ["generators"] },
+        { id: "studio", modules: ["studio", "studio-swap", "studio-env", "studio-scripts", "studio-receipts", "studio-ai"] }
       ];
 
       function registerModule(module) {

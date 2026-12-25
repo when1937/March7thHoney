@@ -29,7 +29,8 @@ public enum ReloadableCustomConfig
 {
     Banners,
     Activity,
-    VideoKeys
+    VideoKeys,
+    LightConeStack
 }
 
 /// <summary>
@@ -69,12 +70,17 @@ public static class CustomConfigFiles
     private static readonly CustomConfigFile VideoKeys =
         Json<VideoKeysConfig>("VideoKeysConfig", "VideoKeys", value => GameData.VideoKeysConfig = value, true);
 
+    private static readonly CustomConfigFile LightConeStack =
+        Json<LightConeStackConfig>("LightConeStack", "Light Cone Stack",
+            value => GameData.LightConeStackConfig = value);
+
     /// <summary>Every operator file, in load order.</summary>
     public static IReadOnlyList<CustomConfigFile> Files { get; } =
     [
         Activity,
         Banners,
         VideoKeys,
+        LightConeStack,
         Json<Dictionary<int, List<int>>>("RogueMapGen", "Rogue Map", value => GameData.RogueMapGenData = value, true),
         Json<Dictionary<int, int>>("RogueAreaMap", "Rogue Area Map", value => GameData.RogueAreaMapData = value),
         Json<RogueDialogueEffectConfig>("RogueDialogueEffects", "Rogue Dialogue Effects",
@@ -128,7 +134,8 @@ public static class CustomConfigFiles
     {
         [ReloadableCustomConfig.Banners] = Banners,
         [ReloadableCustomConfig.Activity] = Activity,
-        [ReloadableCustomConfig.VideoKeys] = VideoKeys
+        [ReloadableCustomConfig.VideoKeys] = VideoKeys,
+        [ReloadableCustomConfig.LightConeStack] = LightConeStack
     };
 
     /// <summary>
