@@ -1,7 +1,5 @@
 <div align="center">
 
-<a href="https://github.com/when1937/March7thHoney"><img src="docs/assets/banner.svg" alt="March7thHoney" width="100%" /></a>
-
 **March7thHoney（when1937 分支）** — 在 [Mar7thDev/March7thHoney](https://github.com/Mar7thDev/March7thHoney) 4.8.0 基础上加入管理控制台扩展、角色/技能工作台、光锥堆叠与快速刷取功能的定制版本。
 
 [功能介绍](#本分支新增功能) · [快速开始](#快速开始) · [配置](#配置) · [上游文档](docs/README.md) · [上游原版介绍](docs/project-overview/README.zh-CN.md)
