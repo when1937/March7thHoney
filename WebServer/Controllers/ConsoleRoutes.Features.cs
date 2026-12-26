@@ -487,7 +487,7 @@ public static partial class ConsoleRoutes
             {
                 var parts = token.Split(':');
                 if (parts.Length != 2 || !int.TryParse(parts[0], out var subId) ||
-                    !int.TryParse(parts[1], out var subCnt) || subId <= 0 || subCnt is < 1 or > 6)
+                    !int.TryParse(parts[1], out var subCnt) || subId <= 0 || subCnt is < 0 or > 6)
                     return ConsoleJson(1, $"Invalid sub-stat token: {token}", null, 400);
                 if (subPairs.Any(p => p.Id == subId))
                     return ConsoleJson(1, "Duplicate sub-stats are not allowed on one relic.", null, 400);
@@ -547,8 +547,8 @@ public static partial class ConsoleRoutes
                 MainAffix = mainAffix
             };
             if (item.MainAffix == 0) item.AddRandomRelicMainAffix();
-            item.AddRelicSubAffix(subPairs);
-            var initSubCnt = Random.Shared.Next(3, 5);
+            item.AddRelicSubAffix(subPairs.Select(s => (s.Id, s.Count + 1)).ToList());
+            var initSubCnt = Math.Max(subPairs.Count, Random.Shared.Next(3, 5));
             item.AddRandomRelicSubAffix(initSubCnt - subPairs.Count);
             if (initSubCnt == 3 && level / 3 > 0) item.AddRandomRelicSubAffix();
             var remainUpCnt = level / 3 - (4 - initSubCnt) - subPairs.Sum(x => x.Count);

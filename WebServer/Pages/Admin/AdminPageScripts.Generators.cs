@@ -93,7 +93,7 @@ public static partial class AdminPageScripts
         common: { itemId: "1", amount: "1", level: "", rank: "" },
         commandFilter: "",
         commandInput: "",
-        relic: { set: 101, slot: 0, rarity: 5, level: "15", count: "1", main: 0, subs: [], preset: "", history: [] },
+        relic: { set: 101, slot: 0, rarity: 5, level: "15", count: "1", main: 0, subs: [], preset: "", max: false, history: [] },
         character: { avatarId: 0, level: "80", rank: "0", talent: "10", pathId: "", coneId: 0, coneLevel: "80", superimposition: "1", relics: [null, null, null, null, null, null], importText: "", importItems: [], importError: "", recordName: "" },
         records: [],
         recordsImportText: "",
@@ -346,7 +346,7 @@ public static partial class AdminPageScripts
         const subs = genSubAffixes(piece);
         genState.relic.subs = (genState.relic.subs || [])
           .filter(sub => sub && subs.some(affix => affix.id === Number(sub.id)))
-          .map(sub => ({ id: Number(sub.id), count: Math.max(1, genNum(sub.count, 1)) }));
+          .map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) }));
         if (!genState.relic.subs.length) {
           genState.relic.subs = genDefaultSubs().filter(sub => subs.some(affix => affix.id === sub.id));
         }
@@ -365,20 +365,27 @@ public static partial class AdminPageScripts
         if (!genState.character.avatarId) genState.character.avatarId = data.avatars[0]?.id || 1001;
       }
 
-      function genRelicCommand(piece, mainId, subs, level, count) {
+      function genRelicCommand(piece, mainId, subs, level, count, maxSubAffixes) {
         if (!piece) return "";
         const parts = ["/relic", String(piece.id)];
         if (mainId) parts.push(String(mainId));
         for (const sub of subs || []) {
           if (!sub || !sub.id) continue;
-          parts.push(`${sub.id}:${Math.max(1, genNum(sub.count, 1))}`);
+          // The /relic argument counts upgrade hits: 0 is the base roll, 1 is one upgrade.
+          parts.push(`${sub.id}:${Math.max(0, genNum(sub.count, 1) - 1)}`);
         }
         parts.push(`l${Math.max(0, genNum(level, 0))}`);
         parts.push(`x${Math.max(1, genNum(count, 1))}`);
+        if (maxSubAffixes) parts.push("-max");
         return parts.join(" ");
       }
 
-      function genRelicSetCommands(setId, rarity, mainId, subs, level, count) {
+      // Total sub-affix hits a 4-sub relic has at this level: 4 base rolls plus one upgrade per 3 levels.
+      function genRelicMaxHits(level) {
+        return 4 + Math.floor(Math.max(0, genNum(level, 0)) / 3);
+      }
+
+      function genRelicSetCommands(setId, rarity, mainId, subs, level, count, maxSubAffixes) {
         const data = genData();
         if (!data) return [];
         const set = Number(setId);
@@ -392,7 +399,7 @@ public static partial class AdminPageScripts
           const main = mains.some(affix => affix.id === Number(mainId)) ? Number(mainId) : (mains[0]?.id || 1);
           const allowedSubs = genSubAffixes(piece);
           const useSubs = (subs || []).filter(sub => sub && allowedSubs.some(affix => affix.id === Number(sub.id)));
-          commands.push(genRelicCommand(piece, main, useSubs, level, count));
+          commands.push(genRelicCommand(piece, main, useSubs, level, count, maxSubAffixes));
         }
         return commands;
       }
@@ -455,20 +462,21 @@ public static partial class AdminPageScripts
       function genCharSlot(slot) {
         let entry = genState.character.relics[slot];
         if (!entry || typeof entry !== "object") {
-          entry = { set: 0, main: 0, level: "15", subs: null };
+          entry = { set: 0, main: 0, level: "15", subs: null, max: false };
           genState.character.relics[slot] = entry;
         }
+        entry.max = !!entry.max;
         if (!entry.set) entry.set = genDefaultSetForSlot(slot);
         const piece = genRelicPieceFor(entry.set, slot, 5);
         const mains = genMainAffixes(piece);
         if (!mains.some(affix => affix.id === Number(entry.main))) entry.main = mains[0]?.id || 1;
         if (!Array.isArray(entry.subs)) {
           const base = (genState.relic.subs && genState.relic.subs.length) ? genState.relic.subs : genDefaultSubs();
-          entry.subs = base.map(sub => ({ id: Number(sub.id) || 0, count: Math.max(1, genNum(sub.count, 1)) }));
+          entry.subs = base.map(sub => ({ id: Number(sub.id) || 0, count: Math.max(0, genNum(sub.count, 1)) }));
         }
         entry.subs = [0, 1, 2, 3].map(index => {
           const sub = entry.subs[index];
-          return { id: Number(sub?.id) || 0, count: Math.max(1, genNum(sub?.count, 1)) };
+          return { id: Number(sub?.id) || 0, count: Math.max(0, genNum(sub?.count, 1)) };
         });
         return entry;
       }
@@ -477,7 +485,7 @@ public static partial class AdminPageScripts
         const allowed = genSubAffixes(piece);
         return (entry?.subs || [])
           .filter(sub => sub && Number(sub.id) && allowed.some(affix => affix.id === Number(sub.id)))
-          .map(sub => ({ id: Number(sub.id), count: Math.max(1, genNum(sub.count, 1)) }));
+          .map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) }));
       }
 
       function genCharConfig() {
@@ -496,11 +504,16 @@ public static partial class AdminPageScripts
           if (!entry || !entry.set) return null;
           const piece = genRelicPieceFor(entry.set, slot, 5);
           if (!piece) return null;
-          const subs = genCharSlotSubs(entry, piece).map(sub => ({ id: sub.id, count: sub.count, step: 0 }));
+          const subList = genSubAffixes(piece);
+          const subs = genCharSlotSubs(entry, piece).map(sub => {
+            const affix = subList.find(item => item.id === sub.id);
+            return { id: sub.id, count: sub.count, step: entry.max ? (affix?.sn ?? 2) : 0 };
+          });
           return {
             relicId: piece.id,
             level: Math.max(0, Math.min(15, genNum(entry.level, 15))),
             mainId: Number(entry.main) || 0,
+            max: !!entry.max,
             subs
           };
         });
@@ -533,7 +546,7 @@ public static partial class AdminPageScripts
         for (const relic of config.relics) {
           if (!relic) continue;
           const piece = data.relics.find(item => item.id === relic.relicId);
-          if (piece) list.push(genRelicCommand(piece, relic.mainId, relic.subs, relic.level, 1));
+          if (piece) list.push(genRelicCommand(piece, relic.mainId, relic.subs, relic.level, 1, relic.max));
         }
         return list;
       }
@@ -582,7 +595,8 @@ public static partial class AdminPageScripts
               set: Number(entry.set),
               main: Number(entry.main) || 0,
               level: genNum(entry.level, 15),
-              subs: entry.subs ? entry.subs.map(sub => ({ id: Number(sub.id), count: Math.max(1, genNum(sub.count, 1)) })) : null
+              max: !!entry.max,
+              subs: entry.subs ? entry.subs.map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) })) : null
             };
           })
         };
@@ -606,7 +620,8 @@ public static partial class AdminPageScripts
             set: Number(entry.set),
             main: Number(entry.main) || 0,
             level: String(entry.level ?? 15),
-            subs: Array.isArray(entry.subs) ? entry.subs.map(sub => ({ id: Number(sub.id), count: Math.max(1, genNum(sub.count, 1)) })) : null
+            max: !!entry.max,
+            subs: Array.isArray(entry.subs) ? entry.subs.map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) })) : null
           };
         });
       }
@@ -624,7 +639,7 @@ public static partial class AdminPageScripts
         (snap.relics || []).forEach((entry, slot) => {
           if (!entry) return;
           const piece = genRelicPieceFor(entry.set, slot, 5);
-          if (piece) list.push(genRelicCommand(piece, entry.main, entry.subs, entry.level, 1));
+          if (piece) list.push(genRelicCommand(piece, entry.main, entry.subs, entry.level, 1, entry.max));
         });
         return list;
       }
@@ -894,7 +909,8 @@ public static partial class AdminPageScripts
         const subs = genSubAffixes(piece);
         const level = Math.max(0, Math.min(15, genNum(relic.level, 15)));
         const count = Math.max(1, genNum(relic.count, 1));
-        const command = genRelicCommand(piece, relic.main, relic.subs, level, count);
+        const command = genRelicCommand(piece, relic.main, relic.subs, level, count, relic.max);
+        const maxHits = genRelicMaxHits(level);
         const setIds = Object.keys(data.relicSets || {}).map(Number).sort((a, b) => a - b);
         const setOptions = setIds.map(setId => {
           const info = data.relicSets[setId] || data.relicSets[String(setId)] || {};
@@ -909,7 +925,7 @@ public static partial class AdminPageScripts
           const affix = subs.find(item => item.id === Number(sub.id));
           if (affix) preview.push(`${affix.n} ${genFormatStat(affix.p, genAffixSubValue(affix, sub.count))}`);
         }
-        const totalHits = relic.subs.reduce((sum, sub) => sum + Math.max(1, genNum(sub.count, 1)), 0);
+        const totalHits = relic.subs.reduce((sum, sub) => sum + Math.max(0, genNum(sub.count, 1)), 0);
         return String(html`
           <div class="gen-section">
             <h3>${genT("遗器生成器", "Relic generator")}</h3>
@@ -944,7 +960,7 @@ public static partial class AdminPageScripts
               <span class="gen-hint">${piece ? `${genT("遗器 ID", "Relic ID")} ${piece.id} · ${genT("主词条组", "main group")} ${piece.m} · ${genT("副词条组", "sub group")} ${piece.sub}` : genT("当前组合无遗器", "No relic for this set/slot")}</span>
             </div>
             <div class="gen-sub-head">
-              <span>${genT("副词条", "Sub affixes")} <span class="gen-hint">${genT("总命中", "total hits")} ${totalHits} / ${Math.floor(level / 3)}</span></span>
+              <span>${genT("副词条", "Sub affixes")} <span class="gen-hint">${genT("总命中", "total hits")} ${totalHits} / ${maxHits}</span></span>
               <span class="gen-sub-actions">
                 ${GEN_SUB_PRESETS.map(preset => html`<button class="btn btn-ghost btn-sm" data-gen-action="relic-preset" data-gen-value="${preset.id}">${preset.zh}</button>`)}
                 <button class="btn btn-ghost btn-sm" data-gen-action="relic-add-sub">${genT("添加副词条", "Add sub")}</button>
@@ -956,7 +972,7 @@ public static partial class AdminPageScripts
                   <select class="input" data-gen="relic.subs.${index}.id" data-gen-type="int">
                     ${subs.map(affix => option(affix.id, `${affix.n} (${affix.id})`, sub.id))}
                   </select>
-                  <input class="input gen-num" type="number" min="1" max="99" data-gen="relic.subs.${index}.count" data-gen-type="num" data-gen-rerender="1" value="${sub.count}">
+                  <input class="input gen-num" type="number" min="0" max="99" data-gen="relic.subs.${index}.count" data-gen-type="num" data-gen-rerender="1" value="${sub.count}">
                   <button class="btn btn-ghost btn-sm" data-gen-action="relic-remove-sub" data-gen-index="${index}">×</button>
                 </div>`)}
             </div>
@@ -969,7 +985,7 @@ public static partial class AdminPageScripts
             </div>
             <pre class="gen-code">${command || genT("（无）", "(none)")}</pre>
             <div class="gen-preview">${preview.length ? preview.join(" · ") : genT("无预览", "No preview")}</div>
-            <div class="gen-hint">${genT("说明：/relic 第 2 个参数是本服主词条 ID；副词条写作 ID:命中次数（1 = 基础值，升级次数按 等级/3 计）。", "Note: the 2nd /relic arg is the server main-affix id; sub affixes use ID:hit-count (1 = base roll; upgrades = level/3).")}</div>
+            <div class="gen-hint">${genT("说明：/relic 第 2 个参数是本服主词条 ID；副词条写作 ID:强化次数（0 = 基础值 / 未强化，1 = 强化 1 次，依此类推）。这里填的是命中次数：1 = 基础值（生成 0），2 = 强化 1 次（生成 1），也可直接填 0。总命中 = 4 + 等级/3（+15 为 9），未指定的强化由服务器随机分配；「全部满档」让每次强化都取最高档。", "Note: the 2nd /relic arg is the server main-affix id; sub affixes use ID:upgrade-count (0 = base roll / no upgrade, 1 = one upgrade, and so on). The fields here are hit counts: 1 = base roll (emits 0), 2 = one upgrade (emits 1), and 0 is accepted too. Total hits = 4 + level/3 (9 at +15); unassigned upgrades are rolled at random, and \"Max all\" makes every upgrade take the highest step.")}</div>
           </div>
           <div class="gen-section">
             <h3>${genT("最近复制", "Recent copies")}</h3>
@@ -1002,6 +1018,7 @@ public static partial class AdminPageScripts
           const subs = genCharSlotSubs(entry, piece);
           const subList = genSubAffixes(piece);
           const hits = subs.reduce((sum, sub) => sum + sub.count, 0);
+          const maxHits = genRelicMaxHits(entry.level);
           const subRows = [0, 1, 2, 3].map(index => {
             const sub = entry.subs[index] || { id: 0, count: 1 };
             const selected = subList.some(affix => affix.id === Number(sub.id)) ? Number(sub.id) : 0;
@@ -1011,7 +1028,7 @@ public static partial class AdminPageScripts
                   <option value="0"${selected === 0 ? " selected" : ""}>${genT("— 未选择 —", "— none —")}</option>
                   ${subList.map(affix => option(affix.id, `${affix.n} (${affix.id})`, selected))}
                 </select>
-                <input class="input gen-num" type="number" min="1" max="99" data-gen="character.relics.${slot}.subs.${index}.count" data-gen-type="num" data-gen-rerender="1" value="${sub.count}">
+                <input class="input gen-num" type="number" min="0" max="99" data-gen="character.relics.${slot}.subs.${index}.count" data-gen-type="num" data-gen-rerender="1" value="${sub.count}">
               </div>`;
           });
           return html`
@@ -1027,7 +1044,7 @@ public static partial class AdminPageScripts
                 <input class="input gen-num" type="number" min="0" max="15" data-gen="character.relics.${slot}.level" data-gen-type="num" data-gen-rerender="1" value="${entry.level}">
               </div>
               <div class="gen-sub-head">
-                <span>${genT("副词条", "Subs")} <span class="gen-hint">${genT("命中", "hits")} ${hits}</span></span>
+                <span>${genT("副词条", "Subs")} <span class="gen-hint">${genT("命中", "hits")} ${hits} / ${maxHits}${entry.max ? ` · -max` : ""}</span></span>
                 <span class="gen-sub-actions">
                   ${GEN_SUB_PRESETS.map(preset => html`<button class="btn btn-ghost btn-sm" data-gen-action="char-slot-preset" data-gen-index="${slot}" data-gen-value="${preset.id}">${preset.zh}</button>`)}
                   <button class="btn btn-ghost btn-sm" data-gen-action="char-slot-sync" data-gen-index="${slot}">${genT("用遗器页", "Use relic tab")}</button>
@@ -1614,13 +1631,12 @@ public static partial class AdminPageScripts
             const piece = genRelicPieceFor(genState.relic.set, genState.relic.slot, genState.relic.rarity);
             const allowed = genSubAffixes(piece).map(affix => affix.id);
             const ids = preset.ids.filter(id => allowed.includes(id));
-            if (preset.max) {
-              genState.relic.subs = ids.map(id => ({ id, count: 5 }));
-            } else if (!ids.length) {
+            genState.relic.max = !!preset.max;
+            if (!ids.length) {
               genState.relic.subs = [];
             } else {
               const level = Math.max(0, genNum(genState.relic.level, 15));
-              genState.relic.subs = genDistribute(ids, Math.max(ids.length, Math.floor(level / 3)));
+              genState.relic.subs = genDistribute(ids, ids.length + Math.floor(level / 3));
             }
             genState.relic.preset = preset.id;
             genRender();
@@ -1645,7 +1661,7 @@ public static partial class AdminPageScripts
           case "relic-copy":
           case "relic-exec": {
             const piece = genRelicPieceFor(genState.relic.set, genState.relic.slot, genState.relic.rarity);
-            const command = genRelicCommand(piece, genState.relic.main, genState.relic.subs, genState.relic.level, genState.relic.count);
+            const command = genRelicCommand(piece, genState.relic.main, genState.relic.subs, genState.relic.level, genState.relic.count, genState.relic.max);
             if (!command) return;
             genRelicHistoryPush(command);
             if (name === "relic-copy") {
@@ -1659,7 +1675,7 @@ public static partial class AdminPageScripts
           }
           case "relic-set-copy":
           case "relic-set-exec": {
-            const commands = genRelicSetCommands(genState.relic.set, genState.relic.rarity, genState.relic.main, genState.relic.subs, genState.relic.level, genState.relic.count);
+            const commands = genRelicSetCommands(genState.relic.set, genState.relic.rarity, genState.relic.main, genState.relic.subs, genState.relic.level, genState.relic.count, genState.relic.max);
             if (!commands.length) return;
             commands.forEach(genRelicHistoryPush);
             if (name === "relic-set-copy") {
@@ -1680,7 +1696,8 @@ public static partial class AdminPageScripts
                 set: Number(relic.set),
                 main: Number(relic.main) || 0,
                 level: String(relic.level ?? 15),
-                subs: (relic.subs || []).map(sub => ({ id: Number(sub.id), count: Math.max(1, genNum(sub.count, 1)) }))
+                max: !!relic.max,
+                subs: (relic.subs || []).map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) }))
               };
             }
             genState.tab = "character";
@@ -1698,13 +1715,14 @@ public static partial class AdminPageScripts
             const piece = genRelicPieceFor(entry.set, slot, 5);
             const allowed = genSubAffixes(piece).map(affix => affix.id);
             const ids = preset.ids.filter(id => allowed.includes(id));
+            entry.max = !!preset.max;
             let list = [];
             if (ids.length) {
               const level = Math.max(0, genNum(entry.level, 15));
-              list = genDistribute(ids, Math.max(ids.length, Math.floor(level / 3)));
+              list = genDistribute(ids, ids.length + Math.floor(level / 3));
             }
             entry.subs = [0, 1, 2, 3].map(index => list[index]
-              ? { id: Number(list[index].id), count: Math.max(1, genNum(list[index].count, 1)) }
+              ? { id: Number(list[index].id), count: Math.max(0, genNum(list[index].count, 1)) }
               : { id: 0, count: 1 });
             genRender();
             return;
@@ -1713,13 +1731,14 @@ public static partial class AdminPageScripts
             const slot = genNum(data.genIndex, -1);
             if (slot < 0 || slot > 5) return;
             const entry = genCharSlot(slot);
-            entry.subs = (genState.relic.subs || []).map(sub => ({ id: Number(sub.id), count: Math.max(1, genNum(sub.count, 1)) }));
+            entry.max = !!genState.relic.max;
+            entry.subs = (genState.relic.subs || []).map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) }));
             genRender();
             return;
           }
           case "char-sets-recommend": {
             for (let slot = 0; slot < 6; slot++) {
-              genState.character.relics[slot] = { set: genDefaultSetForSlot(slot), main: 0, level: "15", subs: null };
+              genState.character.relics[slot] = { set: genDefaultSetForSlot(slot), main: 0, level: "15", subs: null, max: false };
               genCharSlot(slot);
             }
             genRender();
@@ -1982,7 +2001,7 @@ public static partial class AdminPageScripts
           const piece = genData().relics.find(item => item.id === Number(relic.relicId));
           if (!piece) return null;
           const subs = Array.isArray(relic.subs)
-            ? relic.subs.filter(sub => sub && sub.id).map(sub => ({ id: Number(sub.id), count: Math.max(1, genNum(sub.count, 1)) }))
+            ? relic.subs.filter(sub => sub && sub.id).map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) }))
             : null;
           return { set: piece.set, main: Number(relic.mainId) || 0, level: String(relic.level ?? 15), subs };
         });

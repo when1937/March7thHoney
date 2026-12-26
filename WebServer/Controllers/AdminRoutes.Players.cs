@@ -661,7 +661,7 @@ public static partial class AdminRoutes
             {
                 var parts = token.Split(':');
                 if (parts.Length != 2 || !int.TryParse(parts[0], out var sId) || !int.TryParse(parts[1], out var sCnt) ||
-                    sId <= 0 || sCnt is < 1 or > 6)
+                    sId <= 0 || sCnt is < 0 or > 6)
                     throw new ArgumentException($"副词条格式无效：{token}");
                 if (subPairs.Any(p => p.Id == sId))
                     throw new ArgumentException("单件遗器的副词条不能重复。");
@@ -708,8 +708,8 @@ public static partial class AdminRoutes
                 MainAffix = mainAffix
             };
             if (item.MainAffix == 0) item.AddRandomRelicMainAffix();
-            item.AddRelicSubAffix(subPairs);
-            var initSubCnt = Random.Shared.Next(3, 5);
+            item.AddRelicSubAffix(subPairs.Select(s => (s.Id, s.Count + 1)).ToList());
+            var initSubCnt = Math.Max(subPairs.Count, Random.Shared.Next(3, 5));
             item.AddRandomRelicSubAffix(initSubCnt - subPairs.Count);
             if (initSubCnt == 3 && level / 3 > 0) item.AddRandomRelicSubAffix();
             var remainUpCnt = level / 3 - (4 - initSubCnt) - subPairs.Sum(x => x.Count);

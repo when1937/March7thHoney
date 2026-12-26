@@ -57,13 +57,15 @@ public partial class InventoryManager
         if (subAffixes.Count > 4 || subAffixes.Select(a => a.Item1).Distinct().Count() != subAffixes.Count ||
             subAffixes.Any(a => !subAffixConfig.ContainsKey(a.Item1) || a.Item2 is < 0 or > 9999))
             return (3, null);
-        relic.AddRelicSubAffix(subAffixes); // Add from input
+        // Input entries are upgrade hits (0 = base roll), so the stored count includes the base roll.
+        relic.AddRelicSubAffix(subAffixes.Select(x => (x.Item1, x.Item2 + 1)).ToList());
 
         // Four specified affixes leave no slot for the fourth-affix roll at level three.
         var initSubCnt = Math.Max(subAffixes.Count, Random.Shared.Next(3, 5));
         relic.AddRandomRelicSubAffix(initSubCnt - subAffixes.Count);
         if (initSubCnt == 3 && level / 3 > 0) relic.AddRandomRelicSubAffix(); // Random add init subAffixes
 
+        // A specified entry is an upgrade-hit count: 0 is the base roll, and each hit consumes one upgrade.
         var remainUpCnt = level / 3 - (4 - initSubCnt) - subAffixes.Sum(x => x.Item2);
         relic.IncreaseRandomRelicSubAffix(remainUpCnt); // Level up
         if (maxSubAffixes)

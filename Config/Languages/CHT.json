@@ -272,7 +272,7 @@
   "Game.Command.Relic.InvalidSubAffixId": "副詞條ID無效",
   "Game.Command.Relic.RelicGiven": "給予玩家 @{0} {1} 個遺器 {2}, 主詞條 {3}",
   "Game.Command.Relic.RelicNotFound": "遺器不存在!",
-  "Game.Command.Relic.Usage": "用法：/relic <遺器ID> <主詞條ID> <小詞條ID1:小詞條等級> <小詞條ID2:小詞條等級> <小詞條ID3:小詞條等級> <小詞條ID4:小詞條等級> l<等級> x<數量>\n追加 -max 使每次副詞條強化取最高檔。",
+  "Game.Command.Relic.Usage": "用法：/relic <遺器ID> <主詞條ID> <小詞條ID1:強化次數> <小詞條ID2:強化次數> <小詞條ID3:強化次數> <小詞條ID4:強化次數> l<等級> x<數量>\n強化次數 0 = 基礎值（未強化），1 = 強化 1 次；未填滿的強化次數隨機分配。追加 -max 使每次副詞條強化取最高檔。",
   "Game.Command.Reload.ConfigReloaded": "配置 {0} 已重新加載!",
   "Game.Command.Reload.Desc": "重新加載指定的配置\n配置名：banner, activity, videokey, plugin",
   "Game.Command.Reload.Usage": "用法：/reload <banner|activity|videokey|plugin>",

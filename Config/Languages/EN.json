@@ -272,7 +272,7 @@
   "Game.Command.Relic.InvalidSubAffixId": "Invalid sub affix ID",
   "Game.Command.Relic.RelicGiven": "Gave player @{0} {1} relic(s) {2}, main stat {3}",
   "Game.Command.Relic.RelicNotFound": "Relic not found!",
-  "Game.Command.Relic.Usage": "Usage: /relic <RelicID> <MainAffixID> <SubAffixID1:SubAffixLevel> <SubAffixID2:SubAffixLevel> <SubAffixID3:SubAffixLevel> <SubAffixID4:SubAffixLevel> l<Level> x<Count>\nAdd -max to maximize each substat roll.",
+  "Game.Command.Relic.Usage": "Usage: /relic <RelicID> <MainAffixID> <SubAffixID1:Upgrades> <SubAffixID2:Upgrades> <SubAffixID3:Upgrades> <SubAffixID4:Upgrades> l<Level> x<Count>\nUpgrades 0 = base roll (no upgrade), 1 = one upgrade; unassigned upgrades are rolled at random. Add -max to maximize each substat roll.",
   "Game.Command.Reload.ConfigReloaded": "Configuration {0} reloaded!",
   "Game.Command.Reload.Desc": "Reload specified configuration.\nConfiguration names: banner, activity, videokey, plugin.",
   "Game.Command.Reload.Usage": "Usage: /reload <banner|activity|videokey|plugin>",
