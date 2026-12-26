@@ -10,7 +10,7 @@ using March7thHoney.WebServer.Services;
 namespace March7thHoney.WebServer.Controllers;
 
 // /admin/generators/* + /admin/api/generators/* — 指令生成器（#/generators 页面）。
-// 数据集（data.js / character-data.js / character-config.js / character-import.js）放在 Config/Generators/ 下，
+// 数据集（data.js / character-data.js / character-config.js / character-import.js / guide-data.js）放在 Config/Generators/ 下，
 // 由页面按需加载；目录由本服 GameData 派生，供遗器、角色、入场点等表单校验和取值。
 public static partial class AdminRoutes
 {
@@ -20,6 +20,7 @@ public static partial class AdminRoutes
         "character-data.js",
         "character-config.js",
         "character-import.js",
+        "guide-data.js",
     ];
 
     private static void MapGeneratorRoutes(IEndpointRouteBuilder app)

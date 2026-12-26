@@ -94,7 +94,7 @@ public static partial class AdminPageScripts
         commandFilter: "",
         commandInput: "",
         relic: { set: 101, slot: 0, rarity: 5, level: "15", count: "1", main: 0, subs: [], preset: "", max: false, history: [] },
-        character: { avatarId: 0, level: "80", rank: "0", talent: "10", pathId: "", coneId: 0, coneLevel: "80", superimposition: "1", relics: [null, null, null, null, null, null], importText: "", importItems: [], importError: "", recordName: "" },
+        character: { avatarId: 0, level: "80", rank: "0", talent: "10", pathId: "", coneId: 0, coneLevel: "80", superimposition: "1", relics: [null, null, null, null, null, null], importText: "", importItems: [], importError: "", recordName: "", guideIndex: 0 },
         records: [],
         recordsImportText: "",
         lookup: { kind: "all", query: "" },
@@ -114,6 +114,7 @@ public static partial class AdminPageScripts
       function genMath() { return window.SR_CHARACTER || null; }
       function genCharData() { return window.SR_CHARACTER_DATA || null; }
       function genImportLib() { return window.SR_IMPORT || null; }
+      function genGuide() { return window.SR_GUIDE || null; }
       function genCat() { return genState.catalog || null; }
 
       function genIconUrl(kind, id) {
@@ -243,6 +244,11 @@ public static partial class AdminPageScripts
           await genLoadScript("/admin/generators/character-data.js");
           await genLoadScript("/admin/generators/character-config.js");
           await genLoadScript("/admin/generators/character-import.js");
+          try {
+            await genLoadScript("/admin/generators/guide-data.js");
+          } catch {
+            // Guide data is optional; the rest of the generators still work without it.
+          }
           genState.catalog = await catalogTask;
           genState.loaded = !!window.SR_DATA;
           if (!genState.loaded) genState.loadError = "SR_DATA missing";
@@ -544,6 +550,145 @@ public static partial class AdminPageScripts
           applied += 1;
         }
         return { ok: applied > 0, slots: applied };
+      }
+
+      // ------------------------------------------------------------ guide build (bilibili toy archive)
+
+      function genGuideFor(avatarId) {
+        const guide = genGuide();
+        if (!guide || !guide.characters) return null;
+        return guide.characters[String(Number(avatarId) || 0)] || null;
+      }
+
+      function genGuideBuild(avatarId, index) {
+        const entry = genGuideFor(avatarId);
+        if (!entry || !Array.isArray(entry.builds) || !entry.builds.length) return null;
+        const at = Math.max(0, Math.min(entry.builds.length - 1, genNum(index, 0)));
+        return { entry, build: entry.builds[at], index: at, total: entry.builds.length };
+      }
+
+      function genPropLabel(prop) {
+        const data = genData();
+        const key = String(prop || "");
+        if (!data || !key) return key;
+        for (const group of Object.values(data.mainAffix || {})) {
+          const hit = (group || []).find(affix => affix.p === key);
+          if (hit) return hit.n;
+        }
+        for (const group of Object.values(data.subAffix || {})) {
+          const hit = (group || []).find(affix => affix.p === key);
+          if (hit) return hit.n;
+        }
+        return key;
+      }
+
+      function genGuideSetName(setId) {
+        const data = genData();
+        const info = data?.relicSets?.[setId] || data?.relicSets?.[String(setId)];
+        return info?.n || `#${setId}`;
+      }
+
+      function genGuideSetsText(build) {
+        const tiers = (list) => (list || []).map(tier => tier.map(genGuideSetName).join(" / ")).filter(Boolean).join(" > ");
+        const parts = [];
+        const outer4 = tiers(build?.outer4);
+        if (outer4) parts.push(genT("外圈 4", "Outer 4") + "：" + outer4);
+        for (const plan of (build?.outer22 || [])) {
+          const left = (plan?.[0] || []).map(genGuideSetName).join(" / ");
+          const right = (plan?.[1] || []).map(genGuideSetName).join(" / ");
+          if (left || right) parts.push(genT("外圈 2+2", "Outer 2+2") + "：" + left + " + " + right);
+        }
+        const inner = tiers(build?.inner);
+        if (inner) parts.push(genT("内圈", "Inner") + "：" + inner);
+        return parts.join("；");
+      }
+
+      // Apply one guide build: recommended sets, main affixes, sub-affix priority and the first mapped light cone.
+      function genApplyGuideBuild(index) {
+        const avatarId = Number(genState.character.avatarId);
+        const found = genGuideBuild(avatarId, index);
+        if (!found) return { ok: false, slots: 0 };
+        const build = found.build;
+        const data = genData();
+        const hasPieces = (setId, slots) => !!setId && slots.every(slot => !!genRelicPieceFor(setId, slot, 5));
+        const outer = [0, 0, 0, 0];
+        let outerPlan = "";
+        if (Array.isArray(build.outer4)) {
+          for (const tier of build.outer4) {
+            const setId = (tier || []).find(id => hasPieces(id, [0, 1, 2, 3]));
+            if (setId) { outer.fill(setId); outerPlan = genGuideSetName(setId); break; }
+          }
+        }
+        if (!outerPlan && Array.isArray(build.outer22)) {
+          for (const plan of build.outer22) {
+            const left = (plan?.[0] || []).find(id => hasPieces(id, [0, 1]));
+            const right = (plan?.[1] || []).find(id => hasPieces(id, [2, 3]));
+            if (left && right) {
+              outer[0] = left; outer[1] = left; outer[2] = right; outer[3] = right;
+              outerPlan = `${genGuideSetName(left)} ×2 + ${genGuideSetName(right)} ×2`;
+              break;
+            }
+          }
+        }
+        let innerSet = 0;
+        for (const tier of (build.inner || [])) {
+          const setId = (tier || []).find(id => hasPieces(id, [4, 5]));
+          if (setId) { innerSet = setId; break; }
+        }
+        const fallbackProps = ["CriticalChanceBase", "CriticalDamageBase", "SpeedDelta", "AttackAddedRatio", "HPAddedRatio", "DefenceAddedRatio", "StatusResistanceBase"];
+        const subOrder = (build.subOrder || []).slice();
+        let applied = 0;
+        for (let slot = 0; slot < 6; slot++) {
+          const set = (slot < 4 ? outer[slot] : innerSet) || genDefaultSetForSlot(slot);
+          const piece = set ? genRelicPieceFor(set, slot, 5) : null;
+          if (!piece) continue;
+          const entry = genCharSlot(slot);
+          const mains = genMainAffixes(piece);
+          const wanted = build.main?.[String(slot)] || [];
+          const mainAffix = wanted.map(prop => mains.find(affix => affix.p === prop)).find(Boolean) || mains[0];
+          const mainProp = mainAffix?.p || "";
+          const allowed = genSubAffixes(piece);
+          const level = Math.max(0, Math.min(15, genNum(entry.level, 15)));
+          const maxHits = genRelicMaxHits(level);
+          const picked = [];
+          const addSub = (affix) => {
+            if (!affix || picked.length >= 4) return;
+            if (affix.p === mainProp || picked.some(item => item.id === affix.id)) return;
+            picked.push({ id: Number(affix.id), count: 1 });
+          };
+          for (const prop of subOrder) addSub(allowed.find(affix => affix.p === prop));
+          for (const prop of fallbackProps) addSub(allowed.find(affix => affix.p === prop));
+          if (picked.length) {
+            // Distribute the normal hit budget for the level across the chosen sub affixes, 6 hits per affix at most.
+            let extra = maxHits - picked.length;
+            for (let at = 0, guard = 0; extra > 0 && guard < 64; at = (at + 1) % picked.length, guard++) {
+              if (picked[at].count >= 6) continue;
+              picked[at].count += 1;
+              extra -= 1;
+            }
+          }
+          entry.set = set;
+          entry.main = Number(mainAffix?.id) || 1;
+          entry.max = true;
+          entry.subs = [0, 1, 2, 3].map(at => picked[at] ? { id: picked[at].id, count: picked[at].count } : { id: 0, count: 1 });
+          applied += 1;
+        }
+        let coneId = 0, coneS = 1, coneName = "";
+        for (const cone of (build.cones || [])) {
+          if (cone && Number(cone.i) > 0 && data?.lightcones?.some(item => item.id === Number(cone.i))) {
+            coneId = Number(cone.i);
+            coneS = Math.max(1, Math.min(5, genNum(cone.s, 1)));
+            coneName = cone.n || "";
+            break;
+          }
+        }
+        if (coneId) {
+          genState.character.coneId = coneId;
+          genState.character.coneLevel = "80";
+          genState.character.superimposition = String(coneS);
+        }
+        genState.character.guideIndex = found.index;
+        return { ok: applied > 0 || !!coneId, slots: applied, coneId, coneName, outer: outerPlan, inner: innerSet ? genGuideSetName(innerSet) : "" };
       }
 
       function genCharConfig() {
@@ -1068,6 +1213,11 @@ public static partial class AdminPageScripts
         const config = genCharConfig();
         const commands = genCharCommands(config);
         const preview = genCharPreview(config);
+        const guide = genGuideFor(Number(c.avatarId));
+        const guideBuilds = guide?.builds || [];
+        const guideAt = guideBuilds.length ? Math.max(0, Math.min(guideBuilds.length - 1, genNum(c.guideIndex, 0))) : 0;
+        const guideBuild = guideBuilds[guideAt] || null;
+        const guideTeams = (guide?.teams || []).filter(team => (team.members || []).some(member => member.a === Number(c.avatarId)));
         const slotBlocks = [0, 1, 2, 3, 4, 5].map(slot => {
           const entry = genCharSlot(slot);
           const piece = genRelicPieceFor(entry.set, slot, 5);
@@ -1157,7 +1307,42 @@ public static partial class AdminPageScripts
               <label>${genT("叠影", "Superimposition")}</label>
               <input class="input gen-num" type="number" min="1" max="5" data-gen="character.superimposition" data-gen-type="num" data-gen-rerender="1" value="${c.superimposition}">
               <button class="btn btn-sm" data-gen-action="char-apply-recommend">${genT("按官方推荐配置", "Apply official recommendation")}</button>
+              <button class="btn btn-sm" data-gen-action="char-apply-guide">${genT("按攻略推荐配置", "Apply guide build")}</button>
             </div>
+          </div>
+          <div class="gen-section">
+            <h3>${genT("攻略推荐", "Guide build")}</h3>
+            ${guideBuild
+              ? html`
+                <div class="gen-row gen-row-wrap">
+                  <label>${genT("方案", "Build")}</label>
+                  ${guideBuilds.length > 1
+                    ? html`<select class="input gen-select-wide" data-gen="character.guideIndex" data-gen-type="int" data-gen-rerender="1">
+                        ${guideBuilds.map((item, index) => option(index, `${item.n}${item.v ? ` (${item.v})` : ""}`, guideAt))}
+                      </select>`
+                    : html`<span>${guideBuild.n}${guideBuild.v ? ` (${guideBuild.v})` : ""}</span>`}
+                  <span class="gen-hint">${guide?.src || ""}${(guide?.versions || []).length ? ` · ${guide.versions.join(" / ")}` : ""}</span>
+                </div>
+                ${genGuideSetsText(guideBuild) ? html`<div class="gen-hint">${genT("套装", "Sets")}：${genGuideSetsText(guideBuild)}</div>` : ""}
+                ${guideBuild.main && Object.keys(guideBuild.main).length
+                  ? html`<div class="gen-hint">${genT("主词条", "Main stats")}：${[2, 3, 4, 5].filter(slot => (guideBuild.main[String(slot)] || []).length).map(slot => `${genT(GEN_SLOTS[slot], GEN_SLOTS_EN[slot])} ${guideBuild.main[String(slot)].map(genPropLabel).join(" > ")}`).join(" · ")}</div>`
+                  : ""}
+                ${(guideBuild.subOrder || []).length
+                  ? html`<div class="gen-hint">${genT("副词条", "Sub stats")}：${guideBuild.subOrder.map(prop => {
+                      const weight = (guideBuild.subWeights || []).find(item => item.p === prop);
+                      return genPropLabel(prop) + (weight ? ` ${weight.w}` : "");
+                    }).join(" > ")}</div>`
+                  : ""}
+                ${(guideBuild.panel || []).length
+                  ? html`<div class="gen-hint">${genT("毕业面板", "Target panel")}：${guideBuild.panel.map(item => `${genPropLabel(item.p)} ${item.v}`).join(" · ")}</div>`
+                  : ""}
+                ${(guideBuild.cones || []).length
+                  ? html`<div class="gen-hint">${genT("光锥", "Light cones")}：${guideBuild.cones.map(cone => `${cone.n}${cone.s > 1 ? ` (${genT("叠影", "S")}${cone.s})` : ""}${cone.i ? "" : genT("（未收录）", " (not in data)")}`).join(" > ")}</div>`
+                  : ""}
+                ${guideTeams.length
+                  ? html`<div class="gen-hint">${genT("配队", "Teams")}：${guideTeams.slice(0, 4).map(team => `${team.t ? `[${team.t}] ` : ""}${team.n}（${(team.members || []).map(member => member.n).join(" / ")}）`).join("；")}</div>`
+                  : ""}`
+              : html`<div class="gen-hint">${genGuide() ? genT("该角色没有攻略推荐数据", "No guide build for this avatar") : genT("攻略数据未加载", "Guide data not loaded")}</div>`}
           </div>
           <div class="gen-section">
             <h3>${genT("遗器（6 件）", "Relics (6 pieces)")}</h3>
@@ -1803,6 +1988,20 @@ public static partial class AdminPageScripts
             toast(result.slots < 6
               ? genT(`已套用官方推荐（${result.slots} 个部位，${6 - result.slots} 个部位无推荐遗器）`, `Applied official recommendation (${result.slots} slots, ${6 - result.slots} without a recommended piece)`)
               : genT("已套用官方推荐配置", "Applied official recommendation"), "good");
+            genRender();
+            return;
+          }
+          case "char-apply-guide": {
+            const result = genApplyGuideBuild(genNum(genState.character.guideIndex, 0));
+            if (!result.ok) {
+              toast(genT("该角色没有可用的攻略数据", "No usable guide build for this avatar"), "bad");
+              return;
+            }
+            const parts = [];
+            if (result.outer) parts.push(result.outer);
+            if (result.inner) parts.push(result.inner);
+            if (result.coneId) parts.push(result.coneName);
+            toast(genT(`已套用攻略推荐（${result.slots} 个部位${parts.length ? "：" + parts.join(" / ") : ""}）`, `Applied guide build (${result.slots} slots${parts.length ? ": " + parts.join(" / ") : ""})`), "good");
             genRender();
             return;
           }
