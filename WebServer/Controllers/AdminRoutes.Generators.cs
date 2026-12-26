@@ -84,7 +84,9 @@ public static partial class AdminRoutes
                     r.AvatarID,
                     r.Set4IDList.Select(x => (int)x).ToList(),
                     r.Set2IDList.Select(x => (int)x).ToList(),
-                    r.PropertyList.ToDictionary(p => (int)p.RelicType, p => p.PropertyType.ToString())))
+                    r.PropertyList.ToDictionary(p => (int)p.RelicType, p => p.PropertyType.ToString()),
+                    AvatarRelicRecommendHelper.GetSlotSubAffixes(r.AvatarID)
+                        .ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => new GeneratorRecommendSubInfo(x.Prop, x.Count)).ToList())))
                 .OrderBy(r => r.Avatar)
                 .ToList();
             var sets = GameData.RelicConfigData.Values.Select(r => r.SetID).Distinct().OrderBy(x => x).ToList();
@@ -132,7 +134,10 @@ public static partial class AdminRoutes
         uint Avatar,
         List<int> Set4,
         List<int> Set2,
-        Dictionary<int, string> Property);
+        Dictionary<int, string> Property,
+        Dictionary<int, List<GeneratorRecommendSubInfo>> SlotSubs);
+
+    public sealed record GeneratorRecommendSubInfo(string Prop, int Count);
 
     private static bool IsAuthorized(HttpContext ctx, out IResult error)
     {

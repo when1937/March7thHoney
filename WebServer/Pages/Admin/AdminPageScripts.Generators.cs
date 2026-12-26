@@ -488,6 +488,64 @@ public static partial class AdminPageScripts
           .map(sub => ({ id: Number(sub.id), count: Math.max(0, genNum(sub.count, 1)) }));
       }
 
+      // Official recommendation: fill all six relic slots with the recommended sets, main affix and sub affixes.
+      function genApplyOfficialRecommend() {
+        const cat = genCat();
+        const avatarId = Number(genState.character.avatarId);
+        const rec = cat?.recommend?.find(item => Number(item.avatar) === avatarId);
+        if (!rec) return { ok: false, slots: 0 };
+        const fallbackProps = ["CriticalChanceBase", "CriticalDamageBase", "SpeedDelta", "AttackAddedRatio", "HPAddedRatio", "StatusResistanceBase"];
+        let applied = 0;
+        for (let slot = 0; slot < 6; slot++) {
+          const set = genDefaultSetForSlot(slot);
+          const piece = genRelicPieceFor(set, slot, 5);
+          if (!piece) continue;
+          const entry = genCharSlot(slot);
+          const mains = genMainAffixes(piece);
+          const wantMain = rec.property?.[String(slot + 1)] || "";
+          const mainAffix = mains.find(affix => affix.p === wantMain) || mains[0];
+          const mainProp = mainAffix?.p || "";
+          const allowed = genSubAffixes(piece);
+          const level = Math.max(0, Math.min(15, genNum(entry.level, 15)));
+          const maxHits = genRelicMaxHits(level);
+          const picked = [];
+          const addSub = (affix, count) => {
+            if (!affix || picked.length >= 4) return;
+            if (affix.p === mainProp || picked.some(item => item.id === affix.id)) return;
+            picked.push({ id: Number(affix.id), count: Math.max(1, genNum(count, 1)) });
+          };
+          for (const sub of (rec.slotSubs?.[String(slot + 1)] || [])) {
+            addSub(allowed.find(affix => affix.p === sub.prop), sub.count);
+          }
+          for (const prop of fallbackProps) {
+            if (picked.length >= 4) break;
+            addSub(allowed.find(affix => affix.p === prop), 1);
+          }
+          if (picked.length) {
+            // Keep the normal hit budget for the slot level: trim from the tail or pad the priority entries.
+            let extra = maxHits - picked.reduce((sum, item) => sum + item.count, 0);
+            for (let index = picked.length - 1; extra < 0 && index >= 0; index--) {
+              const cut = Math.min(picked[index].count - 1, -extra);
+              picked[index].count -= cut;
+              extra += cut;
+            }
+            // One sub-affix can hold at most 6 hits (base roll + five upgrades).
+            for (let index = 0, guard = 0; extra > 0 && guard < 64; index = (index + 1) % picked.length, guard++) {
+              if (picked[index].count >= 6) continue;
+              picked[index].count += 1;
+              extra -= 1;
+            }
+          }
+          entry.set = set;
+          entry.main = Number(mainAffix?.id) || 1;
+          // The game's own recommended relics use the top step for every hit.
+          entry.max = true;
+          entry.subs = [0, 1, 2, 3].map(index => picked[index] ? { id: picked[index].id, count: picked[index].count } : { id: 0, count: 1 });
+          applied += 1;
+        }
+        return { ok: applied > 0, slots: applied };
+      }
+
       function genCharConfig() {
         const c = genState.character;
         const math = genMath();
@@ -1098,7 +1156,7 @@ public static partial class AdminPageScripts
               <input class="input gen-num" type="number" min="1" max="80" data-gen="character.coneLevel" data-gen-type="num" data-gen-rerender="1" value="${c.coneLevel}">
               <label>${genT("叠影", "Superimposition")}</label>
               <input class="input gen-num" type="number" min="1" max="5" data-gen="character.superimposition" data-gen-type="num" data-gen-rerender="1" value="${c.superimposition}">
-              <button class="btn btn-ghost btn-sm" data-gen-action="char-sets-recommend">${genT("按推荐重置套装", "Reset sets to recommended")}</button>
+              <button class="btn btn-sm" data-gen-action="char-apply-recommend">${genT("按官方推荐配置", "Apply official recommendation")}</button>
             </div>
           </div>
           <div class="gen-section">
@@ -1736,11 +1794,15 @@ public static partial class AdminPageScripts
             genRender();
             return;
           }
-          case "char-sets-recommend": {
-            for (let slot = 0; slot < 6; slot++) {
-              genState.character.relics[slot] = { set: genDefaultSetForSlot(slot), main: 0, level: "15", subs: null, max: false };
-              genCharSlot(slot);
+          case "char-apply-recommend": {
+            const result = genApplyOfficialRecommend();
+            if (!result.ok) {
+              toast(genT("该角色没有可用的官方推荐数据", "No usable official recommendation for this avatar"), "bad");
+              return;
             }
+            toast(result.slots < 6
+              ? genT(`已套用官方推荐（${result.slots} 个部位，${6 - result.slots} 个部位无推荐遗器）`, `Applied official recommendation (${result.slots} slots, ${6 - result.slots} without a recommended piece)`)
+              : genT("已套用官方推荐配置", "Applied official recommendation"), "good");
             genRender();
             return;
           }

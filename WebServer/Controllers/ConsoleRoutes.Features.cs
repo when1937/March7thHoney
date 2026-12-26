@@ -261,16 +261,7 @@ public static partial class ConsoleRoutes
                 foreach (var prop in rec.PropertyList)
                     slotProps[((int)prop.RelicType).ToString()] = prop.PropertyType.ToString();
 
-                var subType = GameData.UpgradeAvatarSubTypeData.GetValueOrDefault(avatarId)?.SubType
-                              ?? UpgradeAvatarSubRelicTypeEnum.Base;
-                var subProps = GameData.UpgradeAvatarSubRelicData.GetValueOrDefault(subType, [])
-                    .GetValueOrDefault(RarityEnum.CombatPowerRelicRarity5, [])
-                    .GetValueOrDefault(15u, [])
-                    .Values
-                    .SelectMany(x => x.SubAffixes.Select(s => s.AffixProperty.ToString()))
-                    .Distinct()
-                    .Take(4)
-                    .ToList();
+                var subProps = AvatarRelicRecommendHelper.GetSubProps(avatarId);
 
                 recommendations.Add(new ConsoleAvatarBuildHint((int)avatarId, set4, set2, slotProps, subProps));
             }
